@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>LIME (Life-Game) — личный трекер привычек</title>
+<style>
+  :root{
+    --orange:#ff7a00;        /* основной (оранжевый) */
+    --tiffany:#0abab5;       /* акцент Tiffany */
+    --ink:#0e0e10; --card:#15171c; --muted:#8fa2b2; --ok:#29c46d; --bad:#ff4d4d;
+    --ring: 0 0 0 2px rgba(10,186,181,.35);
+  }
+  *{box-sizing:border-box;font-family:system-ui, -apple-system, Segoe UI, Roboto, Arial}
+  body{margin:0;background:#0b0d12;color:#eaf1f7}
+  header{padding:20px; background:linear-gradient(120deg,var(--orange),var(--tiffany)); color:#0b0d12}
+  h1{margin:0;font-weight:800; letter-spacing:.5px}
+  .wrap{max-width:1100px;margin:20px auto;padding:0 16px;display:grid;gap:16px;grid-template-columns:1.2fr .8fr}
+  .card{background:var(--card);border:1px solid #20242c;border-radius:14px;padding:16px;box-shadow:inset 0 0 0 1px #1a1f27}
+  .card h2{margin:.2rem 0 1rem;font-size:1.1rem;color:#dbe7ef}
+  label{font-size:.85rem;color:var(--muted);display:block;margin:.25rem 0}
+  input,select,button{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #27303a;background:#0f1218;color:#eaf1f7}
+  input:focus,select:focus{outline:none;box-shadow:var(--ring)}
+  button{cursor:pointer;border:0;background:linear-gradient(120deg,var(--orange),var(--tiffany));color:#0b0d12;font-weight:700}
+  button.ghost{background:#111520;border:1px solid #232a34;color:#dbe7ef}
+  .row{display:grid;grid-template-columns:1fr 120px;gap:8px}
+  .grid{display:grid;gap:8px}
+  .list{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:260px;overflow:auto}
+  .item{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px dashed #293241;border-radius:10px}
+  .pill{font-size:.75rem;padding:4px 8px;border-radius:999px;background:#0f151d;border:1px solid #223043;color:#a8bfd2}
+  .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+  .kpi{background:#0e131b;border:1px solid #243042;border-radius:10px;padding:10px}
+  .kpi strong{font-size:1.1rem}
+  .money{color:var(--ok)}
+  .warn{color:var(--bad)}
+  .section{display:grid;gap:10px}
+  .small{font-size:.8rem;color:#9cb1c3}
+  footer{padding:20px;text-align:center;color:#70879a}
+  @media (max-width:900px){ .wrap{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<header>
+  <h1>🟧 LIME (Life-Game) — gamify your life</h1>
+  <div class="small">Личный офлайн-трекер (localStorage). Привычки → баллы → награды. RPG-настрой: выполняйте квесты, получайте лут.</div>
+</header>
+
+<div class="wrap">
+  <!-- ====== ЛЕВАЯ КОЛОНКА: Доска действий ====== -->
+  <section class="card">
+    <h2>🎯 Панель действий</h2>
+    <div class="stat">
+      <div class="kpi"><div class="small">Ваш баланс</div><strong id="balance">0</strong></div>
+      <div class="kpi"><div class="small">За 7 дней</div><strong id="wpoints">0</strong></div>
+      <div class="kpi"><div class="small">За 30 дней</div><strong id="mpoints">0</strong></div>
+    </div>
+
+    <div class="section">
+      <h3>Квесты (привычки)</h3>
+      <div class="row">
+        <input id="habitName" placeholder="Название привычки (напр. Утренняя пробежка)"/>
+        <select id="habitWeight" title="Сложность/вес">
+          <option value="1">Лёгко (+1)</option>
+          <option value="2">Обычно (+2)</option>
+          <option value="5">Сложно (+5)</option>
+          <option value="10">Эпос (+10)</option>
+        </select>
+      </div>
+      <button id="addHabit">Добавить привычку</button>
+      <div class="list" id="habitList"></div>
+    </div>
+
+    <div class="section" style="margin-top:16px">
+      <h3>Лут (награды)</h3>
+      <div class="row">
+        <input id="rewardName" placeholder="Награда (напр. Серия на Netflix)"/>
+        <input id="rewardCost" type="number" min="1" step="1" placeholder="Цена в баллах"/>
+      </div>
+      <button id="addReward">Добавить награду</button>
+      <div class="list" id="rewardList"></div>
+    </div>
+
+    <div class="section" style="margin-top:16px">
+      <h3>Логи</h3>
+      <div class="list" id="logList"></div>
+      <button class="ghost" id="resetAll" title="Полный сброс (осторожно)">Сбросить всё</button>
+    </div>
+  </section>
+
+  <!-- ====== ПРАВАЯ КОЛОНКА: Цели и настройки ====== -->
+  <section class="card">
+    <h2>🗺️ Цели и параметры</h2>
+    <label>Глобальная цель (описание)</label>
+    <input id="goal" placeholder="Напр.: -5 кг за 8 недель, 30 тренировок и т.п.">
+    <label>Еженедельная цель по баллам</label>
+    <input id="weeklyTarget" type="number" min="0" step="1" placeholder="Напр. 70">
+    <button id="saveSettings">Сохранить цели</button>
+
+    <div class="section">
+      <h3>Статус цели</h3>
+      <div class="kpi">
+        <div class="small">Цель на неделю</div>
+        <strong id="weeklyTargetView">—</strong>
+        <div class="small">Прогресс: <span id="weeklyProgress">0</span></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>Экспорт/импорт</h3>
+      <button id="exportBtn">Экспорт JSON</button>
+      <input id="importFile" type="file" accept="application/json"/>
+      <div class="small">Экспортируйте периодически для резервной копии. Импорт заменит текущие данные.</div>
+    </div>
+  </section>
+</div>
+
+<footer>Сделано для личного использования. Данные хранятся только в вашем браузере (localStorage).</footer>
+
+<script>
+  // ====== Простая «БД» в localStorage ======
+  const DB_KEY = 'lime_v1';
+  const now = () => new Date().toISOString();
+  const load = () => JSON.parse(localStorage.getItem(DB_KEY) || '{"habits":[],"rewards":[],"logs":[],"balance":0,"settings":{}}');
+  const save = (s) => localStorage.setItem(DB_KEY, JSON.stringify(s));
+
+  let state = load();
+
+  // ====== DOM helpers ======
+  const $ = (id)=>document.getElementById(id);
+  const habitList = $('habitList'), rewardList = $('rewardList'), logList = $('logList');
+
+  function render(){
+    // KPIs
+    $('balance').textContent = state.balance;
+    const w = pointsInDays(7), m = pointsInDays(30);
+    $('wpoints').textContent = w; $('mpoints').textContent = m;
+
+    // цели
+    $('goal').value = state.settings.goal || '';
+    $('weeklyTarget').value = state.settings.weeklyTarget || '';
+    $('weeklyTargetView').textContent = state.settings.weeklyTarget ?? '—';
+    $('weeklyProgress').textContent = state.settings.weeklyTarget ? `${w}/${state.settings.weeklyTarget}` : w;
+
+    // Привычки
+    habitList.innerHTML = '';
+    state.habits.forEach(h=>{
+      const li = document.createElement('div');
+      li.className='item';
+      li.innerHTML = `
+        <div>
+          <strong>${escapeHtml(h.name)}</strong>
+          <span class="pill">+${h.weight}</span>
+        </div>
+        <div>
+          <button data-id="${h.id}" class="do">Выполнено</button>
+          <button data-id="${h.id}" class="del ghost">Удалить</button>
+        </div>`;
+      habitList.appendChild(li);
+    });
+
+    // Награды
+    rewardList.innerHTML = '';
+    state.rewards.forEach(r=>{
+      const li = document.createElement('div');
+      li.className='item';
+      li.innerHTML = `
+        <div>
+          <strong>${escapeHtml(r.name)}</strong>
+          <span class="pill">−${r.cost}</span>
+        </div>
+        <div>
+          <button data-id="${r.id}" class="buy">Получить</button>
+          <button data-id="${r.id}" class="rdel ghost">Удалить</button>
+        </div>`;
+      rewardList.appendChild(li);
+    });
+
+    // Логи
+    logList.innerHTML = '';
+    [...state.logs].reverse().slice(0,50).forEach(l=>{
+      const li = document.createElement('div'); li.className='item';
+      const sign = l.type==='gain' ? '+' : '−';
+      const color = l.type==='gain' ? 'money' : 'warn';
+      li.innerHTML = `<div><span class="pill">${new Date(l.ts).toLocaleString()}</span> ${escapeHtml(l.title)}</div>
+                      <strong class="${color}">${sign}${l.points}</strong>`;
+      logList.appendChild(li);
+    });
+  }
+
+  function escapeHtml(s){ return s.replace(/[&<>"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;' }[m])); }
+
+  function uid(){ return Math.random().toString(36).slice(2,9); }
+
+  function addHabit(name,weight){
+    if(!name || weight<=0) return;
+    state.habits.push({id:uid(), name, weight:Number(weight)});
+    save(state); render();
+  }
+  function completeHabit(id){
+    const h = state.habits.find(x=>x.id===id); if(!h) return;
+    state.balance += h.weight;
+    state.logs.push({id:uid(), type:'gain', points:h.weight, title:`${h.name}`, ts:now()});
+    save(state); render();
+  }
+  function deleteHabit(id){
+    state.habits = state.habits.filter(x=>x.id!==id);
+    save(state); render();
+  }
+
+  function addReward(name,cost){
+    cost = Number(cost);
+    if(!name || cost<=0) return;
+    state.rewards.push({id:uid(), name, cost});
+    save(state); render();
+  }
+  function buyReward(id){
+    const r = state.rewards.find(x=>x.id===id); if(!r) return;
+    if(state.balance < r.cost){ alert('Недостаточно баллов'); return; }
+    state.balance -= r.cost;
+    state.logs.push({id:uid(), type:'spend', points:r.cost, title:`Награда: ${r.name}`, ts:now()});
+    save(state); render();
+  }
+  function deleteReward(id){
+    state.rewards = state.rewards.filter(x=>x.id!==id);
+    save(state); render();
+  }
+
+  function pointsInDays(n){
+    const cutoff = Date.now() - n*864e5;
+    return state.logs.filter(l=>l.type==='gain' && new Date(l.ts).getTime()>=cutoff)
+                     .reduce((s,l)=>s+l.points,0);
+  }
+
+  // ====== UI bindings ======
+  $('addHabit').onclick = ()=>{
+    addHabit($('habitName').value.trim(), $('habitWeight').value);
+    $('habitName').value=''; $('habitWeight').value='2';
+  };
+  habitList.onclick = (e)=>{
+    const id = e.target.dataset.id;
+    if(e.target.classList.contains('do')) completeHabit(id);
+    if(e.target.classList.contains('del')) deleteHabit(id);
+  };
+
+  $('addReward').onclick = ()=>{
+    addReward($('rewardName').value.trim(), $('rewardCost').value);
+    $('rewardName').value=''; $('rewardCost').value='';
+  };
+  rewardList.onclick = (e)=>{
+    const id = e.target.dataset.id;
+    if(e.target.classList.contains('buy')) buyReward(id);
+    if(e.target.classList.contains('rdel')) deleteReward(id);
+  };
+
+  $('saveSettings').onclick = ()=>{
+    state.settings.goal = $('goal').value.trim();
+    state.settings.weeklyTarget = Number($('weeklyTarget').value) || 0;
+    save(state); render();
+  };
+
+  $('exportBtn').onclick = ()=>{
+    const blob = new Blob([JSON.stringify(state,null,2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `lime-backup-${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+  };
+  $('importFile').onchange = (e)=>{
+    const f = e.target.files[0]; if(!f) return;
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      try{
+        const data = JSON.parse(reader.result);
+        if(!data || !('habits' in data)) throw new Error('Неверный формат');
+        state = data; save(state); render();
+      }catch(err){ alert('Ошибка импорта: ' + err.message); }
+    };
+    reader.readAsText(f);
+  };
+
+  $('resetAll').onclick = ()=>{
+    if(confirm('Точно сбросить всё?')){ state = {habits:[],rewards:[],logs:[],balance:0,settings:{}}; save(state); render(); }
+  };
+
+  render();
+</script>
+</body>
+</html>
